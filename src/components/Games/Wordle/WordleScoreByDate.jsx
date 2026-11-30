@@ -21,7 +21,28 @@ function WordleScoreByDate() {
     // they've played, and bounds how far back "Go To Date" can go so it
     // never shows "No Play" for a date before they started.
     const [firstPlayedDate, setFirstPlayedDate] = useState(null);
+    // The real answer for the displayed date, once entered by the admin -
+    // stays null (and nothing extra is shown) for any date without one.
+    const [answer, setAnswer] = useState(null);
     const containerRef = useRef(null);
+    // Measures the actual result grid's rendered width so the answer below
+    // it can be stretched, letter by letter, to match it exactly - the
+    // grid is the same fixed size on every date for this game, so once
+    // measured (on any date that has one to measure), the value is kept
+    // and reused on dates with no grid of their own (a No Play day).
+    const gridRef = useRef(null);
+    const [gridWidth, setGridWidth] = useState(null);
+    useEffect(() => {
+        if (gridRef.current) {
+            // The wrapper shrinks to fit its row(s), but each row keeps its
+            // own "m-1" margin (0.25rem/4px each side = 8px) - that margin
+            // is still part of the wrapper's own measured width even though
+            // it's not part of the visible squares, so it's subtracted back
+            // out here.
+            const measured = gridRef.current.getBoundingClientRect().width - 8;
+            if (measured > 0) setGridWidth(measured);
+        }
+    });
 
     // Function to format the selected date in YYYY-MM-DD format for backend
     const formatDateForBackend = (date) => moment(date).format('YYYY-MM-DD');
@@ -65,9 +86,18 @@ function WordleScoreByDate() {
             });
     }, []);
     
+    const fetchAnswerForDate = (date) => {
+        axios.get(`${baseURL}/games/get-answer.php`, { params: { game: 'wordle', date } })
+            .then((response) => {
+                setAnswer(response.data.status === 'success' ? response.data.answer : null);
+            })
+            .catch(() => setAnswer(null));
+    };
+
     const fetchDataByDate = (date) => {
         const timeZone = moment.tz.guess(); // Automatically get the user's local time zone
-    
+        fetchAnswerForDate(date);
+
         // Make the API request to the endpoint with date and timeZone as query parameters
         axios.get(`${baseURL}/games/wordle/get-score.php`, {
             params: {
@@ -191,9 +221,11 @@ function WordleScoreByDate() {
                                                     <p className='m-0'><strong>{item.username}</strong></p>
                                                     <p className='m-1'>{cleanedScore}</p>
                                                     <p className='my-1'>{formatCreatedAt(item.createdat)}</p>
-                                                    {wordleScores.map((row, rowIndex) => (
-                                                        <p className='m-1' key={rowIndex}>{row}</p>
-                                                    ))}
+                                                    <div className='d-inline-block' ref={gridRef}>
+                                                        {wordleScores.map((row, rowIndex) => (
+                                                            <p className='m-1' key={rowIndex}>{row}</p>
+                                                        ))}
+                                                    </div>
                                                 </>
                                             )}
                                         </div>
@@ -204,6 +236,33 @@ function WordleScoreByDate() {
                             <div>
                                 <h6 className='text-center'>Gamle Score: 8</h6>
                                 <p className='text-muted text-center'>No Play</p>
+                            </div>
+                        )}
+
+                        {/* Shown for every period on/after the Gamler's own Start
+                            Date - Win, Loss or No Play - once an answer has been
+                            entered for it, regardless of which of the branches
+                            above rendered. Stretched, letter by letter, to
+                            exactly match the result grid's own measured width
+                            (gridWidth) - a fixed letter-spacing value can't do
+                            that consistently on its own, since different
+                            letters (W/O vs E/N/S/T) have different natural
+                            widths, so two same-length words would otherwise
+                            come out different total widths. */}
+                        {answer && (
+                            <div
+                                className='m-2 fw-bold mx-auto'
+                                style={{
+                                    color: '#330072',
+                                    fontSize: '1.5rem',
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    width: gridWidth ? `${gridWidth}px` : 'auto',
+                                }}
+                            >
+                                {answer.split('').map((letter, i) => (
+                                    <span key={i}>{letter}</span>
+                                ))}
                             </div>
                         )}
 

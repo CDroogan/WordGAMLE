@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { Container, Row, Col, Form, Button, Modal, Carousel } from 'react-bootstrap';
 import { useNavigate } from "react-router-dom";
 import { Link } from 'react-router-dom';
@@ -199,10 +199,9 @@ function Home() {
     return (
         <Container className="login-section">
             <Row className="align-content-center justify-content-center text-center">
-                <Col md={6} className='bg-white px-3 py-3 text-center'>
+                <Col md={6} className='bg-white px-3 py-3 text-center' style={{ position: 'relative' }}>
                     <Row>
                         <Col>
-                            
                             {!userAuthData || isEmptyObject ? (
 
                                 <>
