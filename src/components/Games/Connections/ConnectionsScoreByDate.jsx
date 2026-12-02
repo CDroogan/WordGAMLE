@@ -6,7 +6,9 @@ import 'react-datepicker/dist/react-datepicker.css';
 import moment from 'moment-timezone';
 import { FaArrowLeft, FaArrowRight } from "react-icons/fa";
 import dayjs from "dayjs";
-import { consumeGracePeriodJump } from '../../../utils/gracePeriod';
+import { consumeGracePeriodJump, isTaggedPeriodGraceExpired } from '../../../utils/gracePeriod';
+import { formatConnectionsHeader } from '../../../utils/gameShareFormat';
+import { parseConnectionsAnswer } from '../../../utils/connectionsAnswerFormat';
 
 function ConnectionsScoreByDate() {
     const baseURL = import.meta.env.VITE_BASE_URL;
@@ -21,6 +23,9 @@ function ConnectionsScoreByDate() {
     // until they've played, and bounds how far back "Go To Date" can go so
     // it never shows "No Play" for a date before they started.
     const [firstPlayedDate, setFirstPlayedDate] = useState(null);
+    // The real answer for the displayed date, once entered by the admin -
+    // stays null (and nothing extra is shown) for any date without one.
+    const [answer, setAnswer] = useState(null);
     const containerRef = useRef(null);
 
     // Function to format the selected date in YYYY-MM-DD format for backend
@@ -66,9 +71,18 @@ function ConnectionsScoreByDate() {
             });
     }, []);
 
+    const fetchAnswerForDate = (date) => {
+        axios.get(`${baseURL}/games/get-answer.php`, { params: { game: 'connections', date } })
+            .then((response) => {
+                setAnswer(response.data.status === 'success' ? response.data.answer : null);
+            })
+            .catch(() => setAnswer(null));
+    };
+
     const fetchDataByDate = (date) => {
         const timeZone = moment.tz.guess(); // Automatically get the user's local time zone
-    
+        fetchAnswerForDate(date);
+
         // Make the API request to the endpoint with date and timeZone as query parameters
         axios.get(`${baseURL}/games/connections/get-score.php`, {
             params: {
@@ -141,6 +155,15 @@ function ConnectionsScoreByDate() {
         );
     });
 
+    const answerGroups = parseConnectionsAnswer(answer);
+    // A real result reveals the answer as soon as it's visible here, same
+    // as always - but a No Play date still has a live grace window (a
+    // genuine late result could still land there up to 3 hours after this
+    // period ended), so the answer is withheld until that's fully closed.
+    // Same check the GameFeed Spoiler Alert feature uses.
+    const isNoPlay = statsChart.length === 0 || statsChart.some((item) => item.gamePlayed === 'no');
+    const canRevealAnswer = !isNoPlay || isTaggedPeriodGraceExpired('connections', formatDateForBackend(startDate), null);
+
     return (
         <>
             <div className='text-center'>
@@ -176,7 +199,7 @@ function ConnectionsScoreByDate() {
                     {statsChart.length > 0 ? (
                         statsChart.map(item => {
                             const gamleScore = item.gamlescore;
-                            const cleanedScore = item.connectionsscore.replace(/[🟨🟩🟦🟪]/g, "");
+                            const cleanedScore = formatConnectionsHeader(item.connectionsscore) || item.connectionsscore.replace(/[🟨🟩🟦🟪]/g, "");
                             const lettersAndNumbersRemoved = item.connectionsscore.replace(/[a-zA-Z0-9,#/\\]/g, "");
                             const removespace = lettersAndNumbersRemoved.replace(/\s+/g, '');
                             const connectionsScore = splitIntoRows(removespace, 4);
@@ -200,6 +223,20 @@ function ConnectionsScoreByDate() {
                         <div>
                             <h6 className='text-center'>Gamle Score: 5</h6>
                             <p className='text-muted text-center'>No Play</p>
+                        </div>
+                    )}
+
+                    {/* Shown once an answer has been entered, for every period on/after
+                        the Gamler's own Start Date - immediately for a real result,
+                        but only once this period's 3-hour grace window has fully
+                        closed for a No Play (canRevealAnswer above). */}
+                    {answerGroups && canRevealAnswer && (
+                        <div className='mx-auto my-3 text-start' style={{ maxWidth: '420px', color: '#330072' }}>
+                            {answerGroups.map((group, i) => (
+                                <p className='mb-1' key={i}>
+                                    {group.square} <strong>{group.category}:</strong> {group.words.join(', ')}
+                                </p>
+                            ))}
                         </div>
                     )}
 

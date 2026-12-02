@@ -6,7 +6,8 @@ import 'react-datepicker/dist/react-datepicker.css';
 import moment from 'moment-timezone';
 import { FaArrowLeft, FaArrowRight } from "react-icons/fa";
 import dayjs from "dayjs";
-import { consumeGracePeriodJump } from '../../../utils/gracePeriod';
+import { consumeGracePeriodJump, isTaggedPeriodGraceExpired } from '../../../utils/gracePeriod';
+import { formatWordleHeader } from '../../../utils/gameShareFormat';
 
 function WordleScoreByDate() {
     const baseURL = import.meta.env.VITE_BASE_URL;
@@ -25,13 +26,40 @@ function WordleScoreByDate() {
     // stays null (and nothing extra is shown) for any date without one.
     const [answer, setAnswer] = useState(null);
     const containerRef = useRef(null);
-    // Measures the actual result grid's rendered width so the answer below
-    // it can be stretched, letter by letter, to match it exactly - the
-    // grid is the same fixed size on every date for this game, so once
-    // measured (on any date that has one to measure), the value is kept
-    // and reused on dates with no grid of their own (a No Play day).
+    // Measures a result grid's rendered width so the answer below it can
+    // be stretched, letter by letter, to match it exactly - the grid is
+    // the same fixed size on every date for this game, so one measurement
+    // is good for all of them. There's no CSS sizing to read this from
+    // directly (the squares are just default-font emoji text, whose
+    // rendered width varies by device/OS/font), so it has to be measured
+    // from something actually on the page.
+    //
+    // That "something" is a dedicated hidden reference row (below), not
+    // the real grid for whatever date happens to be showing - a real grid
+    // is only there on a Win/Loss date, and if the very first date a
+    // browser ever lands on is a No Play day (nothing unusual - most days
+    // are), there'd be nothing to measure and the answer would fall back
+    // to an unmatched style, with no guarantee it's ever fixed later. The
+    // hidden row is always present, so a correct measurement happens on
+    // every single load.
+    //
+    // Plain component state alone isn't enough even with that: it resets
+    // to null on every fresh mount, which happens on every login -
+    // switching between accounts in the same browser (not a separate
+    // device, just logging into a different Gamler) hits this constantly.
+    // Seeding from (and saving to) localStorage means the value only
+    // needs to be measured once per browser - every account after that,
+    // even on first load, starts with the right value already.
+    const GRID_WIDTH_STORAGE_KEY = 'wordleGridWidthPx';
     const gridRef = useRef(null);
-    const [gridWidth, setGridWidth] = useState(null);
+    const [gridWidth, setGridWidth] = useState(() => {
+        try {
+            const stored = Number(localStorage.getItem(GRID_WIDTH_STORAGE_KEY));
+            return stored > 0 ? stored : null;
+        } catch {
+            return null;
+        }
+    });
     useEffect(() => {
         if (gridRef.current) {
             // The wrapper shrinks to fit its row(s), but each row keeps its
@@ -40,7 +68,15 @@ function WordleScoreByDate() {
             // it's not part of the visible squares, so it's subtracted back
             // out here.
             const measured = gridRef.current.getBoundingClientRect().width - 8;
-            if (measured > 0) setGridWidth(measured);
+            if (measured > 0) {
+                setGridWidth(measured);
+                try {
+                    localStorage.setItem(GRID_WIDTH_STORAGE_KEY, String(measured));
+                } catch {
+                    // Private window, blocked storage, etc. - fine, it just
+                    // won't persist past this page view.
+                }
+            }
         }
     });
 
@@ -137,6 +173,17 @@ function WordleScoreByDate() {
     // Format createdAt to display as DD-MM-YYYY
     const formatCreatedAt = (createdat) => moment(createdat).format('MMM D, YYYY');
 
+    // A real Win/Loss result reveals the answer as soon as it's visible
+    // here, same as always - but a No Play date (nothing returned at all,
+    // or an explicit No Play row) still has a live grace window: the
+    // Gamler could submit a genuine late result up to 3 hours after this
+    // period ended, and the answer shouldn't be sitting there spoiling
+    // that for them in the meantime. isTaggedPeriodGraceExpired is the
+    // same check the GameFeed Spoiler Alert feature uses for exactly this
+    // "has this period's grace window fully closed" question.
+    const isNoPlay = statsChart.length === 0 || statsChart.some((item) => item.gamePlayed === 'no');
+    const canRevealAnswer = !isNoPlay || isTaggedPeriodGraceExpired('wordle', formatDateForBackend(startDate), null);
+
     // const ExampleCustomInput = forwardRef(({ value, onClick }, ref) => (
     //     <Button className="example-custom-input wordle-btn px-5 btn btn-primary" onClick={onClick} ref={ref}>
     //         Go To Date
@@ -186,6 +233,14 @@ function WordleScoreByDate() {
                     minDate={firstPlayedDate}
                 />
             </div>
+            {/* Purely for measurement (see gridWidth above) - never visible,
+                never affects layout, but always present so there's always
+                something correctly-sized to measure. */}
+            <div aria-hidden='true' style={{ position: 'absolute', visibility: 'hidden', height: 0, overflow: 'hidden', pointerEvents: 'none' }}>
+                <div className='d-inline-block' ref={gridRef}>
+                    <p className='m-1'>⬜⬜⬜⬜⬜</p>
+                </div>
+            </div>
             <ul className='score-by-date p-2' ref={containerRef}>
                 {dataFetched && (
                     <>
@@ -201,17 +256,27 @@ function WordleScoreByDate() {
                             </button>
                         </div>
 
+                        {/* Keyed by position in the array, not item.createdat - if two
+                            rows for the same date ever share that exact value (a real
+                            duplicate submission), React treats them as the same list
+                            item and its reconciliation for this list can get stuck on
+                            later date changes, not just mis-render the duplicate itself. */}
                         {statsChart.length > 0 ? (
-                            statsChart.map(item => {
+                            statsChart.map((item, itemIndex) => {
                                 const gamleScore = item.gamlescore;
-                                const cleanedScore = item.wordlescore.replace(/[🟩🟨⬜⬛]/g, "");
+                                // Parsed-and-templated, not the raw pasted text - so any extra
+                                // text the source site added that day (e.g. NYT's Archive
+                                // "5-for-5 Challenge Complete" banner) never leaks into the
+                                // display. Falls back to the old strip-emoji behavior only if
+                                // parsing can't find a recognizable score line at all.
+                                const cleanedScore = formatWordleHeader(item.wordlescore) || item.wordlescore.replace(/[🟩🟨⬜⬛]/g, "");
                                 const lettersAndNumbersRemoved = item.wordlescore.replace(/[a-zA-Z0-9,/\\]/g, "");
                                 const removespace = lettersAndNumbersRemoved.replace(/\s+/g, '');
                                 const wordleScores = splitIntoRows(removespace, 5);
                                 const gamePlayed = item.gamePlayed;
 
                                 return (
-                                    <li key={item.createdat}>
+                                    <li key={itemIndex}>
                                         <div className='text-center'>
                                             <h6 className='text-center pt-3'>Gamle Score: {gamleScore}</h6>
                                             {gamePlayed === 'no' ? (
@@ -221,7 +286,7 @@ function WordleScoreByDate() {
                                                     <p className='m-0'><strong>{item.username}</strong></p>
                                                     <p className='m-1'>{cleanedScore}</p>
                                                     <p className='my-1'>{formatCreatedAt(item.createdat)}</p>
-                                                    <div className='d-inline-block' ref={gridRef}>
+                                                    <div className='d-inline-block'>
                                                         {wordleScores.map((row, rowIndex) => (
                                                             <p className='m-1' key={rowIndex}>{row}</p>
                                                         ))}
@@ -239,25 +304,43 @@ function WordleScoreByDate() {
                             </div>
                         )}
 
-                        {/* Shown for every period on/after the Gamler's own Start
-                            Date - Win, Loss or No Play - once an answer has been
-                            entered for it, regardless of which of the branches
-                            above rendered. Stretched, letter by letter, to
+                        {/* Shown once an answer has been entered, for every period
+                            on/after the Gamler's own Start Date - immediately for
+                            a Win/Loss, but only once this period's 3-hour grace
+                            window has fully closed for a No Play (canRevealAnswer
+                            above), since a genuine late result could still land
+                            there until then. Stretched, letter by letter, to
                             exactly match the result grid's own measured width
                             (gridWidth) - a fixed letter-spacing value can't do
                             that consistently on its own, since different
                             letters (W/O vs E/N/S/T) have different natural
                             widths, so two same-length words would otherwise
                             come out different total widths. */}
-                        {answer && (
+                        {answer && canRevealAnswer && (
+                            // Without a measured gridWidth yet (this session's
+                            // first date happened to be one with no grid to
+                            // measure, e.g. a No Play day), a block-level flex
+                            // container at width: auto fills the ENTIRE page
+                            // width, not just its content - space-between then
+                            // scattered the letters out to the page's edges.
+                            // inline-flex with a plain gap shrinks to its own
+                            // content instead, so the fallback is merely "not
+                            // grid-width-matched yet" rather than broken; it's
+                            // replaced by the precise stretched version the
+                            // moment any grid in this session gets measured.
                             <div
                                 className='m-2 fw-bold mx-auto'
-                                style={{
+                                style={gridWidth ? {
                                     color: '#330072',
                                     fontSize: '1.5rem',
                                     display: 'flex',
                                     justifyContent: 'space-between',
-                                    width: gridWidth ? `${gridWidth}px` : 'auto',
+                                    width: `${gridWidth}px`,
+                                } : {
+                                    color: '#330072',
+                                    fontSize: '1.5rem',
+                                    display: 'inline-flex',
+                                    gap: '8px',
                                 }}
                             >
                                 {answer.split('').map((letter, i) => (
