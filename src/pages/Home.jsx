@@ -202,8 +202,6 @@ function Home() {
                 <Col md={6} className='bg-white px-3 py-3 text-center' style={{ position: 'relative' }}>
                     <Row>
                         <Col>
-                         
-
                             {!userAuthData || isEmptyObject ? (
 
                                 <>
