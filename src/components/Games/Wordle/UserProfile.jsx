@@ -8,8 +8,11 @@ import '@fortawesome/fontawesome-free/css/all.min.css';
 import { FaPencilAlt, FaUpload } from 'react-icons/fa';
 import ImageCropModal from './Modals/ImageCropModal';
 import AcceptInviteWizard from '../../AcceptInviteWizard';
+import { usePushSoftAsk } from '../../../context/PushSoftAskContext';
+import ManageNotificationsModal from '../../PushSoftAsk/ManageNotificationsModal';
 
 function UserProfile() {
+    const { triggerFirstGroup } = usePushSoftAsk();
     const baseURL = import.meta.env.VITE_BASE_URL;
     const [userData, setUserData] = useState({});
     const [firstName, setFirstName] = useState("");
@@ -134,15 +137,19 @@ function UserProfile() {
         const pad = (n) => String(n).padStart(2, '0');
         const formattedDate = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
         try {
-            await Axios.post(`${baseURL}/groups/accept-invite.php`, {
+            const res = await Axios.post(`${baseURL}/groups/accept-invite.php`, {
                 user_id: userId,
                 invite_id: invite.id,
                 group_id: invite.group_id,
                 formattedDate,
+                frontendBaseUrl: window.location.origin,
             });
             setPendingInvites((prev) => prev.filter((i) => i.id !== invite.id));
             setAcceptedInvite(invite);
             setShowAcceptWizard(true);
+            if (res.data.totalGroupCount === 1) {
+                triggerFirstGroup();
+            }
         } catch (error) {
             toast.error("Failed to accept invitation.");
         }
@@ -502,12 +509,7 @@ function UserProfile() {
                 </Col>
             </Row>
 
-            <Modal show={showNotificationsSoon} onHide={() => setShowNotificationsSoon(false)} centered>
-                <Modal.Header closeButton></Modal.Header>
-                <Modal.Body className="text-center">
-                    Notification Preferences Coming Soon
-                </Modal.Body>
-            </Modal>
+            <ManageNotificationsModal show={showNotificationsSoon} onHide={() => setShowNotificationsSoon(false)} />
 
             <Modal show={showSettings} onHide={() => setShowSettings(false)} centered>
                 <Modal.Header closeButton>

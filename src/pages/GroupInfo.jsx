@@ -15,8 +15,11 @@ import GroupDeletePreference from '../constant/Models/GroupDeletePreference';
 import RemoveMemberConfirmModal from '../constant/Models/RemoveMemberConfirmModal';
 import AddMembers from '../constant/Models/AddMembers';
 import MemberGameSelections from './MemberGameSelections';
+import { usePushSoftAsk } from '../context/PushSoftAskContext';
+import PushSoftAskPrompt from '../components/PushSoftAsk/PushSoftAskPrompt';
 
 function GroupInfo() {
+    const { activeSoftAsk, dismiss } = usePushSoftAsk();
     const baseURL = import.meta.env.VITE_BASE_URL;
     const { id } = useParams();
     const navigate = useNavigate();
@@ -105,7 +108,8 @@ function GroupInfo() {
                 group_id: id,
                 captainid: userId,
                 groupname,
-                created_at // Ensure the key matches the backend field
+                created_at, // Ensure the key matches the backend field
+                frontendBaseUrl: window.location.origin,
             });
     
             if (res.data.status === "success") {
@@ -247,6 +251,17 @@ function GroupInfo() {
             <Row className="justify-content-center">
                 <Col xs={12} md={6} lg={6} className="border p-3 shadow rounded">
                     <h3 className="text-center">{group.name}</h3>
+
+                    {activeSoftAsk === 'first-group' && (
+                        <PushSoftAskPrompt
+                            as="modal"
+                            title="Welcome to your first WordGAMLE group!"
+                            body="Want reminders to play and Group updates? You can opt out any time."
+                            enableLabel="Enable Notifications"
+                            dismissLabel="Maybe Later"
+                            onDismiss={dismiss}
+                        />
+                    )}
 
                     {members.map((member) => (
                     <Row

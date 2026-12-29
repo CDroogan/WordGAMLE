@@ -37,17 +37,20 @@ import UsersList from './pages/UsersList';
 import GroupsAdminList from './pages/GroupsAdminList';
 import DailyActivity from './pages/DailyActivity';
 import AdminGameAnswers from './pages/AdminGameAnswers';
+import AdminPushTest from './pages/AdminPushTest';
 import GamleIntro from './pages/GamleIntro';
 import FAQPage from './pages/FAQPage';
 import RulesPage from './pages/RulesPage';
 import GameTips from './pages/GameTips';
 import GamesPage from './pages/GamesPage';
 import { LeaderboardProvider } from "./context/LeaderboardContext";
+import { PushSoftAskProvider } from "./context/PushSoftAskContext";
 import useScrollRestoration from './hooks/useScrollRestoration';
 
 function App() {
   useScrollRestoration();
   return (
+    <PushSoftAskProvider>
     <Layout>
       <LeaderboardProvider>
       <Routes>
@@ -76,6 +79,7 @@ function App() {
             <Route exact path="/groups-list" element={<GroupsAdminList />} />
             <Route exact path="/daily-activity" element={<DailyActivity />} />
             <Route exact path="/admin-game-answers" element={<AdminGameAnswers />} />
+            <Route exact path="/admin-push-test" element={<AdminPushTest />} />
           </Route>
           <Route exact path= '/groups' element={<Groups/>}/>
           <Route exact path = '/group-invites' element = {<GroupInvites/>}/>
@@ -97,7 +101,8 @@ function App() {
       </LeaderboardProvider>
     <ToastContainer position="top-right" autoClose={1000}/>
     </Layout>
-    
+    </PushSoftAskProvider>
+
   );
 }
 

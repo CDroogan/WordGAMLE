@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Container, Row, Col, Form, Button, Modal, Carousel } from 'react-bootstrap';
 import { useNavigate } from "react-router-dom";
 import { Link } from 'react-router-dom';
@@ -202,6 +202,15 @@ function Home() {
                 <Col md={6} className='bg-white px-3 py-3 text-center' style={{ position: 'relative' }}>
                     <Row>
                         <Col>
+                            {/* Plain visual marker so this (Test) environment is never
+                                mistaken for Live - jammed into the existing blank gap
+                                above the logo without touching any surrounding spacing. */}
+                            <div
+                                className="fw-bold text-center"
+                                style={{ position: 'absolute', top: '8px', left: 0, right: 0, color: '#c0392b', letterSpacing: '2px' }}
+                            >
+                                TEST SITE
+                            </div>
 
                             {!userAuthData || isEmptyObject ? (
 
