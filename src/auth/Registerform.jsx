@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Container, Row, Col, Form, Button, InputGroup } from 'react-bootstrap';
+import { Container, Row, Col, Form, Button, InputGroup, Modal } from 'react-bootstrap';
 import Axios from "axios";
 import { toast } from 'react-toastify';
 import WordGamleLogo from '../WordleTitleLogo.png';
@@ -21,6 +21,8 @@ function Registerform() {
     const [confirmpassword, setConfirmpassword] = useState('');
     const [avatar, setAvatar] = useState(null);
     const [previewUrl, setPreviewUrl] = useState('');
+    const [hideFullName, setHideFullName] = useState(false);
+    const [showExampleProfile, setShowExampleProfile] = useState(false);
     const [errors, setErrors] = useState({});
     const [touched, setTouched] = useState({});
     const navigate = useNavigate();
@@ -247,6 +249,7 @@ function Registerform() {
         formData.append('confirmpassword', confirmpassword);
         formData.append('avatar', avatar);
         formData.append('createdAt', createdAt);
+        formData.append('hideFullName', hideFullName ? 'true' : 'false');
 
         if (groupId) {
             formData.append('groupId', groupId);
@@ -599,6 +602,32 @@ function Registerform() {
                                         <img src={previewUrl} alt="Profile Preview" style={{ width: '50px', height: '50px', objectFit: 'cover' }} />
                                     </div>
                                 )}
+
+                                <Form.Group className="mb-3">
+                                    <Form.Check
+                                        type="checkbox"
+                                        id="hide-full-name"
+                                        checked={hideFullName}
+                                        onChange={(e) => setHideFullName(e.target.checked)}
+                                        label={
+                                            <span>
+                                                Privacy Please! Don't show my Full Name in my{' '}
+                                                <span
+                                                    role="button"
+                                                    style={{ color: '#0d6efd', cursor: 'pointer', textDecoration: 'underline' }}
+                                                    onClick={(e) => {
+                                                        e.preventDefault();
+                                                        setShowExampleProfile(true);
+                                                    }}
+                                                >
+                                                    Member Profile
+                                                </span>.
+                                                <br />
+                                                <span className="text-muted" style={{ fontSize: '0.85rem' }}>*GamleName will always be shown.</span>
+                                            </span>
+                                        }
+                                    />
+                                </Form.Group>
                             </Col>
                             {groupId && (
                             <Col xs={12}>
@@ -640,6 +669,35 @@ function Registerform() {
                     </Col>
                 )}
             </Row>
+
+            {/* No account (and so no real Member Profile) exists yet at
+                signup - this shows what theirs would look like using
+                whatever they've typed into the form so far, with the
+                Privacy checkbox's own current state already reflected. */}
+            <Modal show={showExampleProfile} onHide={() => setShowExampleProfile(false)} centered>
+                <Modal.Header closeButton>
+                    <Modal.Title>EXAMPLE Member Profile</Modal.Title>
+                </Modal.Header>
+                <Modal.Body className="text-center">
+                    {previewUrl ? (
+                        <img
+                            src={previewUrl}
+                            alt="Avatar"
+                            className="rounded-circle mb-3"
+                            style={{ width: '100px', height: '100px', objectFit: 'cover' }}
+                        />
+                    ) : (
+                        <div
+                            className="rounded-circle mb-3 mx-auto d-flex align-items-center justify-content-center border border-dark"
+                            style={{ width: '100px', height: '100px', fontSize: '2.5rem' }}
+                        >
+                            {(username || 'G').charAt(0).toUpperCase()}
+                        </div>
+                    )}
+                    <p className="text-muted">@{username || 'GamleName'}</p>
+                    {!hideFullName && <h5>{firstName || 'First'} {lastName || 'Last'}</h5>}
+                </Modal.Body>
+            </Modal>
         </Container>
     );
 }

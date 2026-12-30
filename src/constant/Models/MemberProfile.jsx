@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, Button, Spinner } from 'react-bootstrap';
+import { useNavigate } from 'react-router-dom';
 import Axios from 'axios';
 import { toast } from 'react-toastify';
+import { FaUpload } from 'react-icons/fa';
 
 // GamleFriends-related props (viewerId, friendshipEnabled) are all
 // optional and default to off, so every existing caller (GameFeed,
@@ -10,14 +12,52 @@ import { toast } from 'react-toastify';
 // / Friend+Manage controls - currently only done from the GamleFriends
 // page itself.
 function MemberProfile({ show, onHide, selectedMember, baseURL, viewerId, friendshipEnabled = false, onRelationshipChange }) {
+  const navigate = useNavigate();
+  // Not every caller passes viewerId (only GamleFriends does, for the
+  // friend controls below) - reading the logged-in account directly
+  // means this works regardless of which page opened the modal.
+  const loggedInUserId = JSON.parse(localStorage.getItem('auth') || 'null')?.id;
+  const isOwnProfile = selectedMember?.id && String(loggedInUserId) === String(selectedMember.id);
+
+  const handleUploadClick = () => {
+    onHide();
+    navigate('/edit-profile', { state: { autoTriggerUpload: true } });
+  };
+
   const [relationship, setRelationship] = useState(null);
   const [requestId, setRequestId] = useState(null);
   const [mutualCount, setMutualCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [confirmingUnfriend, setConfirmingUnfriend] = useState(false);
   const [finalConfirmingUnfriend, setFinalConfirmingUnfriend] = useState(false);
+  // Each of this modal's several callers (GameFeed, Group Chat, Group
+  // Stats, Group Info, GamleFriends...) builds selectedMember from its
+  // own, separate query - rather than teaching all of them about the
+  // Privacy Please preference, this fetches the authoritative profile
+  // fresh from the one place that already serves exactly these public
+  // fields. Starts from selectedMember so the modal isn't empty while
+  // this loads.
+  const [profile, setProfile] = useState(selectedMember);
+  // Some members' avatar files are missing/broken on disk even though a
+  // filename is on record (not just "no avatar set" at all) - caught via
+  // the <img>'s own onError below, same fallback either way.
+  const [avatarBroken, setAvatarBroken] = useState(false);
 
   const canShowFriendControls = friendshipEnabled && viewerId && selectedMember?.id && String(viewerId) !== String(selectedMember.id);
+
+  useEffect(() => {
+    setProfile(selectedMember);
+    setAvatarBroken(false);
+    if (!show || !selectedMember?.id) return;
+    Axios.get(`${baseURL}/user/get-user-by-id.php`, { params: { user_id: selectedMember.id } })
+      .then((res) => {
+        if (res.data.success) {
+          setProfile((prev) => ({ ...prev, ...res.data.user }));
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show, selectedMember?.id, baseURL]);
 
   useEffect(() => {
     setConfirmingUnfriend(false);
@@ -159,21 +199,44 @@ function MemberProfile({ show, onHide, selectedMember, baseURL, viewerId, friend
         <Modal.Title>Member Profile</Modal.Title>
       </Modal.Header>
       <Modal.Body className="text-center">
-        {selectedMember ? (
+        {profile ? (
           <>
-            <img
-              src={
-                selectedMember.avatar
-                  ? `${baseURL}/user/uploads/${selectedMember.avatar}`
-                  : `${baseURL}/user/uploads/defalut_avatar.png`
-              }
-              alt="Avatar"
-              className="rounded-circle mb-3"
-              style={{ width: '100px', height: '100px', objectFit: 'cover' }}
-            />
+            <div style={{ position: 'relative', display: 'inline-block' }} className="mb-3">
+              {profile.avatar && !avatarBroken ? (
+                <img
+                  src={`${baseURL}/user/uploads/${profile.avatar}`}
+                  alt="Avatar"
+                  className="rounded-circle"
+                  style={{ width: '100px', height: '100px', objectFit: 'cover' }}
+                  onError={() => setAvatarBroken(true)}
+                />
+              ) : (
+                <div
+                  className="rounded-circle mx-auto d-flex align-items-center justify-content-center border border-dark"
+                  style={{ width: '100px', height: '100px', fontSize: '2.5rem' }}
+                >
+                  {profile.username?.charAt(0).toUpperCase()}
+                </div>
+              )}
+              {/* Only when it's your own profile and there's no photo yet
+                  (a letter avatar is showing) - lands on Edit Profile with
+                  the file picker already open, same as clicking the
+                  upload icon there by hand. */}
+              {isOwnProfile && (!profile.avatar || avatarBroken) && (
+                <Button
+                  variant="primary"
+                  className="rounded-circle d-flex align-items-center justify-content-center p-0"
+                  style={{ position: 'absolute', bottom: '0', right: '0', width: '32px', height: '32px' }}
+                  onClick={handleUploadClick}
+                  title="Upload a profile picture"
+                >
+                  <FaUpload size={14} color="#ffffff" />
+                </Button>
+              )}
+            </div>
 
-            <p className="text-muted">@{selectedMember.username}</p>
-            <h5>{selectedMember.first_name} {selectedMember.last_name}</h5>
+            <p className="text-muted">@{profile.username}</p>
+            {!profile.hide_full_name && <h5>{profile.first_name} {profile.last_name}</h5>}
 
             {canShowFriendControls && relationship && (
               <div className="mt-3">
