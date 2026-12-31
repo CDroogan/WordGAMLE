@@ -113,6 +113,10 @@ function ManageNotificationsModal({ show, onHide }) {
 
     const handleToggleGeneral = async (key, nextValue) => {
         if (!pushEnabled) {
+            if (needsInstallFirst) {
+                toast.error('Push Notifications cannot be enabled until WordGAMLE is added to your Home Screen.');
+                return;
+            }
             handleEnable();
             return;
         }
@@ -131,6 +135,10 @@ function ManageNotificationsModal({ show, onHide }) {
 
     const handleToggleGroup = async (key, nextValue) => {
         if (!pushEnabled) {
+            if (needsInstallFirst) {
+                toast.error('Push Notifications cannot be enabled until WordGAMLE is added to your Home Screen.');
+                return;
+            }
             handleEnable();
             return;
         }
@@ -176,12 +184,18 @@ function ManageNotificationsModal({ show, onHide }) {
                             Notifications and emails, which you'll always keep receiving.
                         </p>
 
-                        {!pushEnabled && needsInstallFirst && (
+                        {needsInstallFirst && (
                             <div className="mb-3 p-3 border rounded bg-light">
-                                <p className="mb-2">Add WordGAMLE to your Home Screen to enable reminders.</p>
-                                <p className="text-muted mb-0" style={{ fontSize: '0.85rem' }}>
-                                    Tap Share &rarr; <strong>Add to Home Screen</strong>, then open WordGAMLE from your
-                                    Home Screen.
+                                <p className="mb-2">
+                                    In order to <strong>Enable Notifications</strong>, you'll need to add WordGAMLE to
+                                    your <strong>Home Screen</strong>. Here's how:
+                                </p>
+                                <p className="text-muted mb-2" style={{ fontSize: '0.9rem' }}>
+                                    Tap your browser's bottom menu and click <strong>Share</strong>, then{' '}
+                                    <strong>Options</strong>, then <strong>Add to Home Screen</strong>.
+                                </p>
+                                <p className="text-muted mb-0" style={{ fontSize: '0.9rem' }}>
+                                    Once added, <strong>open WordGAMLE from your Home Screen</strong> icon.
                                 </p>
                             </div>
                         )}
@@ -202,7 +216,7 @@ function ManageNotificationsModal({ show, onHide }) {
 
                         {!pushEnabled && !needsInstallFirst && !isPushSupported() && (
                             <p className="text-danger mb-3" style={{ fontSize: '0.9rem' }}>
-                                Push notifications aren't supported in this browser.
+                                Push notifications are not supported in this browser.
                             </p>
                         )}
 
