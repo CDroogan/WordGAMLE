@@ -139,11 +139,7 @@ const Headerbar = ({ locked = false }) => {
       document.removeEventListener('mousedown', handleOutsideClick);
     };
   }, [expanded]);
-const handleInviteFriends = () => shareInviteFriends({
-  userId,
-  firstName: userData.first_name,
-  lastName: userData.last_name,
-});
+const handleInviteFriends = () => shareInviteFriends({ userId });
 
   // The profile button is rendered in one of two spots depending on isDesktop
   // (see the two usages below) rather than duplicated, so it keeps a single
@@ -311,7 +307,7 @@ const handleInviteFriends = () => shareInviteFriends({
                           <p>{userData.email}</p>
                         </div>
                         <div className="user-profile-button d-flex justify-content-center gap-2 mt-2">
-                          <Button onClick={() => editUser(userData.name, userData.username, userData.email, userData.id, true)}>Edit</Button>
+                          <Button onClick={() => editUser(userData.name, userData.username, userData.email, userData.id, true)}>My Account</Button>
                           <Button onClick={logout}>Logout</Button>
                         </div>
                       </div>

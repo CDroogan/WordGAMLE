@@ -39,8 +39,12 @@ function MemberProfile({ show, onHide, selectedMember, baseURL, viewerId, friend
   // Privacy Please preference, this fetches the authoritative profile
   // fresh from the one place that already serves exactly these public
   // fields. Starts from selectedMember so the modal isn't empty while
-  // this loads.
-  const [profile, setProfile] = useState(selectedMember);
+  // this loads - hide_full_name defaults to true (hidden) rather than
+  // inheriting selectedMember's usual undefined, since no caller ever
+  // actually carries that field - showing the real name by default for
+  // the brief moment before the fetch below resolves, then retracting
+  // it, would still count as the name being shown.
+  const [profile, setProfile] = useState({ ...selectedMember, hide_full_name: true });
   // Some members' avatar files are missing/broken on disk even though a
   // filename is on record (not just "no avatar set" at all) - caught via
   // the <img>'s own onError below, same fallback either way.
@@ -49,7 +53,7 @@ function MemberProfile({ show, onHide, selectedMember, baseURL, viewerId, friend
   const canShowFriendControls = friendshipEnabled && viewerId && memberId && String(viewerId) !== String(memberId);
 
   useEffect(() => {
-    setProfile(selectedMember);
+    setProfile({ ...selectedMember, hide_full_name: true });
     setAvatarBroken(false);
     if (!show || !memberId) return;
     Axios.get(`${baseURL}/user/get-user-by-id.php`, { params: { user_id: memberId } })
@@ -215,8 +219,15 @@ function MemberProfile({ show, onHide, selectedMember, baseURL, viewerId, friend
                 />
               ) : (
                 <div
-                  className="rounded-circle mx-auto d-flex align-items-center justify-content-center border border-dark"
-                  style={{ width: '100px', height: '100px', fontSize: '2.5rem' }}
+                  className="rounded-circle mx-auto d-flex align-items-center justify-content-center"
+                  style={{
+                    width: '100px',
+                    height: '100px',
+                    fontSize: '2.5rem',
+                    border: '2px solid #330072',
+                    color: '#330072',
+                    fontFamily: "'Playfair Display', serif",
+                  }}
                 >
                   {profile.username?.charAt(0).toUpperCase()}
                 </div>
@@ -254,7 +265,7 @@ function MemberProfile({ show, onHide, selectedMember, baseURL, viewerId, friend
 
                 {relationship === 'friends' && confirmingUnfriend && !finalConfirmingUnfriend && (
                   <>
-                    <p className="mb-2">Would you like to unfriend {selectedMember.first_name}?</p>
+                    <p className="mb-2">Would you like to unfriend {profile.username}?</p>
                     <Button variant="secondary" size="sm" className="me-2" onClick={() => setConfirmingUnfriend(false)}>
                       Cancel
                     </Button>
@@ -266,7 +277,7 @@ function MemberProfile({ show, onHide, selectedMember, baseURL, viewerId, friend
 
                 {relationship === 'friends' && finalConfirmingUnfriend && (
                   <>
-                    <p className="mb-2">Are you sure you want to unfriend {selectedMember.first_name}?</p>
+                    <p className="mb-2">Are you sure you want to unfriend {profile.username}?</p>
                     <Button variant="secondary" size="sm" className="me-2" disabled={loading} onClick={() => setFinalConfirmingUnfriend(false)}>
                       Cancel
                     </Button>

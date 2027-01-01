@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Container, Row, Col, Form, Button, InputGroup, Modal } from 'react-bootstrap';
 import Axios from "axios";
 import { toast } from 'react-toastify';
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import Logo from '../../../Logo.png';
 import '@fortawesome/fontawesome-free/css/all.min.css';
 import { FaPencilAlt, FaUpload } from 'react-icons/fa';
@@ -23,8 +23,22 @@ function UserProfile() {
     const [previewUrl, setPreviewUrl] = useState('');
     const [showCropModal, setShowCropModal] = useState(false);
     const [rawImage, setRawImage] = useState(null); // original file preview
+    // password/confirmpassword are the Change Password modal's "New
+    // Password"/"Confirm New Password" fields - changing your password is
+    // its own separate, deliberate action (see handleChangePassword),
+    // never bundled into the general Profile Settings save below.
     const [password, setPassword] = useState("");
     const [confirmpassword, setConfirmpassword] = useState("");
+    const [showChangePassword, setShowChangePassword] = useState(false);
+    const [changePasswordCurrent, setChangePasswordCurrent] = useState("");
+    const [showChangePasswordCurrent, setShowChangePasswordCurrent] = useState(false);
+    const [changePasswordLoading, setChangePasswordLoading] = useState(false);
+    const [changePasswordError, setChangePasswordError] = useState("");
+    // Confirms identity before saving ANY change on the Profile Settings
+    // form itself (name, phone, Privacy Please) - separate from the
+    // Change Password fields above.
+    const [currentPassword, setCurrentPassword] = useState("");
+    const [showCurrentPassword, setShowCurrentPassword] = useState(false);
     const navigate = useNavigate();
     const location = useLocation();
     const [showPassword, setShowPassword] = useState(false);
@@ -349,11 +363,6 @@ function UserProfile() {
 
     const updateUser = async (e) => {
         e.preventDefault();
-         
-        if (password && password !== confirmpassword) {
-            toast.error("Passwords do not match");
-            return;
-        }
 
         const newErrors = {};
 
@@ -364,22 +373,22 @@ function UserProfile() {
         } else if (!/^[A-Za-z0-9.-]{2,25}$/.test(username.trim())) {
             newErrors.username = "GamleName must be 2-25 characters: letters, numbers, periods, and hyphens only (no spaces).";
         }
-        if (password && password !== confirmpassword) {
-            newErrors.confirmpassword = "Passwords do not match";
+        if (!currentPassword) {
+            newErrors.currentPassword = "Enter your current password to save changes";
         }
 
         setErrors(newErrors);
         if (Object.keys(newErrors).length > 0) return;
-        
+
         try {
             const formData = new FormData();
             formData.append("id", userData.id);
+            formData.append("currentPassword", currentPassword);
             formData.append("firstName", firstName);
             formData.append("lastName", lastName);
             formData.append("username", username);
             formData.append("phone", phone);
             formData.append("hideFullName", hideFullName ? 'true' : 'false');
-            if (password) formData.append("password", password);
             if (avatar) formData.append("avatar", avatar);
 
             const response = await Axios.post(
@@ -389,6 +398,7 @@ function UserProfile() {
 
             if (response.data.status === "success") {
                 toast.success("Profile updated successfully!");
+                setCurrentPassword('');
                 // Same fresh-read fix as cropImage's save above.
                 const currentAuth = JSON.parse(localStorage.getItem('auth')) || {};
                 localStorage.setItem("auth", JSON.stringify({
@@ -435,6 +445,39 @@ function UserProfile() {
             navigate('/');
         } catch (error) {
             setDeleteError("Failed to delete account.");
+        }
+    };
+
+    const handleChangePassword = async () => {
+        setChangePasswordError('');
+        if (!changePasswordCurrent || !password) {
+            setChangePasswordError("Enter your current password and a new password.");
+            return;
+        }
+        if (password !== confirmpassword) {
+            setChangePasswordError("New passwords do not match.");
+            return;
+        }
+        setChangePasswordLoading(true);
+        try {
+            const response = await Axios.post(`${baseURL}/user/change-password.php`, {
+                user_id: userData.id,
+                currentPassword: changePasswordCurrent,
+                newPassword: password,
+            });
+            if (response.data.status === "success") {
+                toast.success("Password changed successfully!");
+                setShowChangePassword(false);
+                setChangePasswordCurrent('');
+                setPassword('');
+                setConfirmpassword('');
+            } else {
+                setChangePasswordError(response.data.message || "Failed to change password.");
+            }
+        } catch (error) {
+            setChangePasswordError("Failed to change password.");
+        } finally {
+            setChangePasswordLoading(false);
         }
     };
 
@@ -608,57 +651,13 @@ function UserProfile() {
                         </Form.Group>
 
                         <Form.Group className="mt-3">
-                            <Form.Label
-                                dangerouslySetInnerHTML={{
-                                __html: `${registrationformText.password_label}`
-                                }}
-                            />
-
-                            {/* Description with HTML */}
-                            <div
-                                style={{ fontSize: '0.875rem', color: '#6c757d', marginBottom: '0.5rem' }}
-                                dangerouslySetInnerHTML={{
-                                __html: registrationformText.password_desc
-                                }}
-                            />
-                            <InputGroup>
-                                <Form.Control
-                                    type={showPassword ? "text" : "password"}
-                                    placeholder="Password"
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                />
-                                <InputGroup.Text>
-                                    <i className={showPassword ? "fa fa-eye-slash" : "fa fa-eye"} onClick={togglePasswordVisibility}></i>
-                                </InputGroup.Text>
-                            </InputGroup>
-                        </Form.Group>
-
-                        <Form.Group className="mt-3">
-                            <Form.Label
-                                dangerouslySetInnerHTML={{
-                                __html: `${registrationformText.confirm_password_label}`
-                                }}
-                            />
-
-                            {/* Description with HTML */}
-                            <div
-                                style={{ fontSize: '0.875rem', color: '#6c757d', marginBottom: '0.5rem' }}
-                                dangerouslySetInnerHTML={{
-                                __html: registrationformText.confirm_password_desc
-                                }}
-                            />
-                            <InputGroup>
-                                <Form.Control
-                                    type={showConfirmPassword ? "text" : "password"}
-                                    placeholder="Confirm Password"
-                                    value={confirmpassword}
-                                    onChange={(e) => setConfirmpassword(e.target.value)}
-                                />
-                                <InputGroup.Text>
-                                    <i className={showConfirmPassword ? "fa fa-eye-slash" : "fa fa-eye"} onClick={toggleConfirmPasswordVisibility}></i>
-                                </InputGroup.Text>
-                            </InputGroup>
+                            <Form.Label className="d-block">Password</Form.Label>
+                            <div className="text-muted mb-2" style={{ fontSize: '0.875rem' }}>
+                                Changing your password is a separate, deliberate action - it never happens as a side effect of saving anything else on this page.
+                            </div>
+                            <Button variant="outline-secondary" size="sm" onClick={() => setShowChangePassword(true)}>
+                                Change Password
+                            </Button>
                         </Form.Group>
 
                         <Form.Group className="mt-3">
@@ -687,10 +686,102 @@ function UserProfile() {
                             />
                         </Form.Group>
 
+                        <Form.Group className="mt-4">
+                            <Form.Label>Enter your current password to save changes</Form.Label>
+                            <InputGroup>
+                                <Form.Control
+                                    type={showCurrentPassword ? "text" : "password"}
+                                    placeholder="Current password"
+                                    value={currentPassword}
+                                    onChange={(e) => setCurrentPassword(e.target.value)}
+                                    isInvalid={!!errors.currentPassword}
+                                />
+                                <InputGroup.Text>
+                                    <i className={showCurrentPassword ? "fa fa-eye-slash" : "fa fa-eye"} onClick={() => setShowCurrentPassword(!showCurrentPassword)}></i>
+                                </InputGroup.Text>
+                            </InputGroup>
+                            {errors.currentPassword && <div style={{ color: "red" }}>{errors.currentPassword}</div>}
+                            <div className="mt-1">
+                                <Link to="/reset-password" className="small">Forgot your password?</Link>
+                            </div>
+                        </Form.Group>
+
                         <Button className="btn btn-block btn-hero-lg btn-hero-success mt-4 w-100" type="submit">
                             Update Profile
                         </Button>
                     </Form>
+                </Modal.Body>
+            </Modal>
+
+            <Modal
+                show={showChangePassword}
+                onHide={() => {
+                    setShowChangePassword(false);
+                    setChangePasswordError('');
+                    setChangePasswordCurrent('');
+                    setPassword('');
+                    setConfirmpassword('');
+                }}
+                centered
+            >
+                <Modal.Header closeButton>
+                    <Modal.Title>Change Password</Modal.Title>
+                </Modal.Header>
+                <Modal.Body>
+                    <Form.Group className="mb-3">
+                        <Form.Label>Current Password</Form.Label>
+                        <InputGroup>
+                            <Form.Control
+                                type={showChangePasswordCurrent ? "text" : "password"}
+                                placeholder="Current password"
+                                value={changePasswordCurrent}
+                                onChange={(e) => setChangePasswordCurrent(e.target.value)}
+                            />
+                            <InputGroup.Text>
+                                <i className={showChangePasswordCurrent ? "fa fa-eye-slash" : "fa fa-eye"} onClick={() => setShowChangePasswordCurrent(!showChangePasswordCurrent)}></i>
+                            </InputGroup.Text>
+                        </InputGroup>
+                        <div className="mt-1">
+                            <Link to="/reset-password" className="small">Forgot your password?</Link>
+                        </div>
+                    </Form.Group>
+                    <Form.Group className="mb-3">
+                        <Form.Label>New Password</Form.Label>
+                        <InputGroup>
+                            <Form.Control
+                                type={showPassword ? "text" : "password"}
+                                placeholder="New password"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                            />
+                            <InputGroup.Text>
+                                <i className={showPassword ? "fa fa-eye-slash" : "fa fa-eye"} onClick={togglePasswordVisibility}></i>
+                            </InputGroup.Text>
+                        </InputGroup>
+                    </Form.Group>
+                    <Form.Group className="mb-3">
+                        <Form.Label>Confirm New Password</Form.Label>
+                        <InputGroup>
+                            <Form.Control
+                                type={showConfirmPassword ? "text" : "password"}
+                                placeholder="Confirm new password"
+                                value={confirmpassword}
+                                onChange={(e) => setConfirmpassword(e.target.value)}
+                            />
+                            <InputGroup.Text>
+                                <i className={showConfirmPassword ? "fa fa-eye-slash" : "fa fa-eye"} onClick={toggleConfirmPasswordVisibility}></i>
+                            </InputGroup.Text>
+                        </InputGroup>
+                    </Form.Group>
+                    {changePasswordError && <div style={{ color: "red" }} className="mb-2">{changePasswordError}</div>}
+                    <Button
+                        className="w-100"
+                        variant="primary"
+                        disabled={changePasswordLoading}
+                        onClick={handleChangePassword}
+                    >
+                        {changePasswordLoading ? "Changing..." : "Change Password"}
+                    </Button>
                 </Modal.Body>
             </Modal>
 

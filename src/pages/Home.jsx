@@ -134,11 +134,7 @@ function Home() {
 
     const parts = cleanText.split('[Invite Friends]');
 
-    const inviteFriends = () => shareInviteFriends({
-        userId,
-        firstName: userAuthData.firstname,
-        lastName: userAuthData.lastname,
-    });
+    const inviteFriends = () => shareInviteFriends({ userId });
         const today = new Date();
         const yesterday = new Date();
         yesterday.setDate(today.getDate() - 1);
@@ -202,7 +198,7 @@ function Home() {
                 <Col md={6} className='bg-white px-3 py-3 text-center' style={{ position: 'relative' }}>
                     <Row>
                         <Col>
-                            
+
                             {!userAuthData || isEmptyObject ? (
 
                                 <>
