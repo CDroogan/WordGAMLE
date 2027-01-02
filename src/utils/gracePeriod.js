@@ -9,6 +9,8 @@
 // decides how to file it) can never disagree about what "today's number"
 // or "the previous number" actually is.
 
+import moment from 'moment-timezone';
+
 export const GRACE_PERIOD_MS = 3 * 60 * 60 * 1000; // 3 hours
 
 // A pasted share's game number is sometimes written with a thousands
@@ -75,6 +77,19 @@ export function getPhrazlePeriod(now = new Date()) {
   return { number, isAM };
 }
 
+// Confirmed anchor point: Spotle game #1708 is the game period
+// 2027-01-01 00:00:00 to 23:59:59, Eastern time - every other game's
+// epoch function above uses the browser's own local date, but Spotle's
+// number only changes at Eastern midnight for every Gamler regardless
+// of their own timezone, so this has to be computed from the Eastern
+// calendar date specifically (moment-timezone, not vanilla Date math).
+export function getSpotleGameNumber(now = new Date()) {
+  const anchorNumber = 1708;
+  const anchorDate = moment.tz('2027-01-01', 'America/New_York').startOf('day');
+  const nowEastern = moment(now).tz('America/New_York').startOf('day');
+  return anchorNumber + nowEastern.diff(anchorDate, 'days');
+}
+
 // --- Grace period math: once-daily games (Wordle/Connections/Quordle/Octordle) ---
 
 function startOfToday(now) {
@@ -90,6 +105,41 @@ export function isDailyGraceActive(now = new Date()) {
 // correct date.
 export function getPreviousDailyPeriodEnd(now = new Date()) {
   return new Date(startOfToday(now).getTime() - 1000);
+}
+
+// --- Grace period math: Spotle (once-daily, anchored to Eastern
+// midnight for every Gamler regardless of their own timezone - unlike
+// every other game, whose day boundary is each Gamler's own local
+// midnight). moment-timezone (already a project dependency) handles the
+// EST/EDT switch correctly; hand-rolled UTC-offset math would have to
+// duplicate that itself.
+function startOfTodayEastern(now) {
+  return moment(now).tz('America/New_York').startOf('day').toDate();
+}
+
+export function isSpotleGraceActive(now = new Date()) {
+  return (now.getTime() - startOfTodayEastern(now).getTime()) < GRACE_PERIOD_MS;
+}
+
+export function getPreviousSpotleDayEnd(now = new Date()) {
+  return new Date(startOfTodayEastern(now).getTime() - 1000);
+}
+
+// The instant a GIVEN tagged Spotle date's own grace period fully closes
+// (3 hours into the *next* Eastern day) - the Eastern-anchored
+// equivalent of getTaggedPeriodGraceEnd/isTaggedPeriodGraceExpired below,
+// used to gate when a Spotle answer is safe to reveal on the stats page.
+// Kept separate rather than extended into the shared function since that
+// one assumes every non-Phrazle game's next period starts at LOCAL
+// midnight, which is wrong for Spotle specifically.
+export function getSpotleGraceEnd(date) {
+  const periodStart = moment.tz(date, 'America/New_York').startOf('day');
+  const nextPeriodStart = periodStart.clone().add(1, 'day');
+  return new Date(nextPeriodStart.valueOf() + GRACE_PERIOD_MS);
+}
+
+export function isSpotleGraceExpired(date, now = new Date()) {
+  return now.getTime() >= getSpotleGraceEnd(date).getTime();
 }
 
 // --- Grace period math: Phrazle (twice-daily AM/PM) ---
@@ -208,6 +258,7 @@ export const GAME_DISPLAY_NAMES = {
   phrazle: 'Phrazle',
   quordle: 'Quordle',
   octordle: 'Octordle',
+  spotle: 'Spotle',
 };
 
 // The same external site each game's own "Play" button sends a Gamler
@@ -220,6 +271,7 @@ export const GAME_PLAY_URLS = {
   phrazle: 'https://solitaired.com/phrazle',
   quordle: 'https://www.merriam-webster.com/games/quordle/#/classic',
   octordle: 'https://www.merriam-webster.com/games/octordle/daily',
+  spotle: 'https://spotle.io/',
 };
 
 function formatLongDate(date) {
